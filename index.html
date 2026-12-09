@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GeoPhoto GPS - Nhật Ký Ảnh Tọa Độ</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --warning: #d97706;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --radius: 16px;
+      --shadow: 0 10px 25px rgba(15, 23, 42, 0.16);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    html, body { height: 100%; width: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
+
+    #map { height: 100%; width: 100%; z-index: 1; }
+
+    /* Thanh thông tin vị trí phía trên */
+    .top-bar {
+      position: fixed;
+      top: 12px; left: 12px; right: 12px;
+      z-index: 500;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(10px);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 540px;
+      margin: 0 auto;
+    }
+
+    .loc-info { min-width: 0; flex: 1; cursor: pointer; }
+    .loc-title {
+      font-size: 14px; font-weight: 700; color: var(--text);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .loc-coords {
+      font-size: 11.5px; color: var(--muted); margin-top: 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .top-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .icon-btn {
+      border: none; background: #eff6ff; color: var(--primary);
+      width: 38px; height: 38px; border-radius: 11px;
+      font-size: 17px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: transform 0.15s, background 0.15s;
+    }
+    .icon-btn:active { transform: scale(0.92); }
+    .icon-btn.active { background: var(--primary); color: #fff; }
+    .icon-btn.tracking { background: var(--success); color: #fff; animation: pulseBtn 1.6s infinite; }
+
+    @keyframes pulseBtn {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.5); }
+      50% { box-shadow: 0 0 0 8px rgba(22, 163, 74, 0); }
+    }
+
+    /* Thanh tìm kiếm trượt xuống */
+    .search-panel {
+      position: fixed;
+      top: 74px; left: 12px; right: 12px;
+      z-index: 490;
+      background: #fff;
+      border-radius: var(--radius);
+      padding: 12px;
+      box-shadow: var(--shadow);
+      max-width: 540px;
+      margin: 0 auto;
+      display: none;
+    }
+    .search-panel.open { display: block; }
+    .search-row { display: flex; gap: 8px; }
+    .search-input {
+      flex: 1; padding: 10px 12px; border: 1.5px solid #cbd5e1;
+      border-radius: 10px; font-size: 14px; outline: none;
+    }
+    .search-input:focus { border-color: var(--primary); }
+    .search-go {
+      border: none; background: var(--primary); color: #fff;
+      padding: 0 14px; border-radius: 10px; font-weight: 600; cursor: pointer;
+    }
+    .quick-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .chip {
+      border: 1px solid #e2e8f0; background: #f8fafc; color: #334155;
+      padding: 5px 10px; border-radius: 999px; font-size: 12px; cursor: pointer;
+    }
+    .search-results { margin-top: 8px; max-height: 180px; overflow-y: auto; }
+    .search-item {
+      padding: 8px; border-radius: 8px; font-size: 13px; cursor: pointer;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .search-item:hover { background: #eff6ff; }
+
+    /* Thanh điều khiển phía dưới */
+    .bottom-dock {
+      position: fixed;
+      bottom: 20px; left: 12px; right: 12px;
+      z-index: 500;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      max-width: 540px;
+      margin: 0 auto;
+      pointer-events: none;
+    }
+    .dock-btn {
+      pointer-events: auto;
+      border: none; border-radius: 999px;
+      padding: 14px 18px; font-size: 14.5px; font-weight: 700;
+      cursor: pointer; box-shadow: var(--shadow);
+      display: flex; align-items: center; gap: 7px;
+      transition: transform 0.15s;
+    }
+    .dock-btn:active { transform: scale(0.95); }
+    .btn-primary { background: var(--primary); color: #fff; flex: 1; justify-content: center; }
+    .btn-secondary { background: #fff; color: var(--text); }
+
+    /* Ghim ảnh trên bản đồ */
+    .photo-pin {
+      width: 48px; height: 48px;
+      border-radius: 50%;
+      border: 3px solid #ffffff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.38);
+      overflow: hidden;
+      background: #e2e8f0;
+    }
+    .photo-pin img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    /* Popup trên bản đồ */
+    .popup-card { width: 235px; }
+    .popup-card img {
+      width: 100%; height: 155px; object-fit: cover;
+      border-radius: 10px; margin-bottom: 8px; display: block; cursor: zoom-in;
+    }
+    .popup-place { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+    .popup-note { font-size: 13px; color: #334155; margin-bottom: 6px; white-space: pre-wrap; }
+    .popup-meta { font-size: 11px; color: var(--muted); margin-bottom: 8px; line-height: 1.45; }
+    .popup-del {
+      width: 100%; padding: 7px; border: none; border-radius: 8px;
+      background: #fee2e2; color: var(--danger); font-weight: 600; cursor: pointer; font-size: 12px;
+    }
+
+    /* Bottom Sheet & Modal */
+    .sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5);
+      z-index: 800; display: none; align-items: flex-end; justify-content: center;
+    }
+    .sheet-backdrop.center { align-items: center; padding: 16px; }
+    .sheet-backdrop.open { display: flex; }
+
+    .sheet {
+      background: var(--card);
+      width: 100%; max-width: 540px;
+      max-height: 88vh;
+      border-radius: 22px 22px 0 0;
+      padding: 18px 18px 26px;
+      overflow-y: auto;
+      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.22);
+      animation: slideUp 0.2s ease-out;
+    }
+    .sheet-backdrop.center .sheet {
+      border-radius: 22px;
+      max-width: 440px;
+      padding: 20px;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(40px); opacity: 0.7; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .sheet-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .sheet-title { font-size: 17px; font-weight: 700; }
+    .close-btn {
+      border: none; background: #f1f5f9; width: 32px; height: 32px;
+      border-radius: 50%; font-size: 15px; cursor: pointer;
+    }
+
+    /* Trạng thái quyền GPS */
+    .status-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; border: 1px solid #e2e8f0; border-radius: 12px;
+      margin-bottom: 12px; font-size: 13.5px; color: #475569;
+    }
+    .badge {
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    }
+    .badge-wait { background: #fef3c7; color: #b45309; }
+    .badge-ok { background: #dcfce7; color: #15803d; }
+    .badge-err { background: #fee2e2; color: #b91c1c; }
+
+    .error-box {
+      display: none; background: #fef2f2; border: 1px solid #fecaca;
+      color: #991b1b; border-radius: 12px; padding: 12px;
+      font-size: 13px; line-height: 1.5; margin-bottom: 14px;
+    }
+    .error-box.show { display: block; }
+
+    .form-group { margin-bottom: 12px; }
+    .form-label { display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 5px; }
+    .form-input, .form-textarea {
+      width: 100%; padding: 11px 12px; border: 1.5px solid #cbd5e1;
+      border-radius: 12px; font-size: 14px; outline: none;
+    }
+    .form-input:focus, .form-textarea:focus { border-color: var(--primary); }
+
+    .upload-box {
+      border: 2px dashed #94a3b8; border-radius: 14px; padding: 16px;
+      text-align: center; cursor: pointer; background: #f8fafc;
+    }
+    .preview-img {
+      width: 100%; max-height: 220px; object-fit: cover;
+      border-radius: 10px; margin-top: 10px; display: none;
+    }
+
+    .submit-btn {
+      width: 100%; padding: 13px; border: none; border-radius: 12px;
+      background: var(--primary); color: #fff; font-size: 15px; font-weight: 700;
+      cursor: pointer; margin-top: 6px;
+    }
+    .outline-btn {
+      width: 100%; padding: 11px; border: 1.5px solid #cbd5e1; border-radius: 12px;
+      background: #fff; color: var(--text); font-size: 14px; font-weight: 600;
+      cursor: pointer; margin-top: 8px;
+    }
+
+    /* Thư viện */
+    .gallery-list { display: flex; flex-direction: column; gap: 10px; }
+    .gallery-item {
+      display: flex; gap: 12px; align-items: center;
+      padding: 10px; border-radius: 14px; background: #f8fafc;
+      border: 1px solid #e2e8f0; cursor: pointer;
+    }
+    .gallery-item img {
+      width: 64px; height: 64px; border-radius: 10px; object-fit: cover; flex-shrink: 0;
+    }
+    .gallery-info { flex: 1; min-width: 0; }
+    .gallery-place { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gallery-note { font-size: 12px; color: #475569; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gallery-date { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    /* Xem ảnh toàn màn hình */
+    .lightbox {
+      position: fixed; inset: 0; z-index: 1200;
+      background: rgba(0, 0, 0, 0.92);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-width: 100%; max-height: 90vh; border-radius: 12px; }
+
+    .toast {
+      position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
+      z-index: 1100; background: #0f172a; color: #fff;
+      padding: 9px 16px; border-radius: 999px; font-size: 13px;
+      display: none; box-shadow: var(--shadow); max-width: 90%; text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Thanh điều khiển trên cùng -->
+  <div class="top-bar">
+    <div class="loc-info" id="btnOpenGpsModal" title="Bấm để mở cài đặt GPS">
+      <div class="loc-title" id="currentPlace">Chưa kích hoạt GPS</div>
+      <div class="loc-coords" id="currentCoords">Bấm 📍 để định vị hoặc chạm vào bản đồ</div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="btnToggleSearch" title="Tìm địa điểm">🔍</button>
+      <button class="icon-btn" id="btnToggleLayer" title="Đổi bản đồ Vệ tinh / Đường phố">🛰️</button>
+      <button class="icon-btn" id="btnLiveTrack" title="Theo dõi GPS trực tiếp">📡</button>
+      <button class="icon-btn" id="btnLocate" title="Lấy tọa độ GPS hiện tại">📍</button>
+    </div>
+  </div>
+
+  <!-- Khung tìm kiếm địa điểm -->
+  <div class="search-panel" id="searchPanel">
+    <div class="search-row">
+      <input type="text" class="search-input" id="searchInput" placeholder="Nhập địa danh (VD: Chùa Đồng Yên Tử)..." />
+      <button class="search-go" id="btnDoSearch">Tìm</button>
+    </div>
+    <div class="quick-chips">
+      <button class="chip" data-lat="21.1606" data-lng="106.7167" data-name="Đỉnh núi Yên Tử (Chùa Đồng)">⛰️ Đỉnh Yên Tử</button>
+      <button class="chip" data-lat="21.0285" data-lng="105.8542" data-name="Hồ Hoàn Kiếm, Hà Nội">🌊 Hồ Gươm</button>
+      <button class="chip" data-lat="22.3033" data-lng="103.7750" data-name="Đỉnh Fansipan, Lào Cai">🏔️ Fansipan</button>
+    </div>
+    <div class="search-results" id="searchResults"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div id="map"></div>
+
+  <!-- Thanh nút phía dưới -->
+  <div class="bottom-dock">
+    <button class="dock-btn btn-secondary" id="btnOpenGallery">
+      🖼️ Đã lưu (<span id="savedCount">0</span>)
+    </button>
+    <button class="dock-btn btn-primary" id="btnOpenAdd">
+      📸 Lưu ảnh tại đây
+    </button>
+  </div>
+
+  <!-- Modal Xin Quyền GPS -->
+  <div class="sheet-backdrop center open" id="gpsModal">
+    <div class="sheet">
+      <div class="sheet-header">
+        <div class="sheet-title">📍 Cấp quyền vị trí chính xác</div>
+        <button class="close-btn" data-close="gpsModal">✕</button>
+      </div>
+
+      <div class="status-row">
+        <span>Trạng thái quyền GPS:</span>
+        <span class="badge badge-wait" id="gpsBadge">Chưa kiểm tra</span>
+      </div>
+
+      <div class="error-box" id="gpsErrorBox"></div>
+
+      <p style="font-size:13.5px; color:#475569; line-height:1.5; margin-bottom:14px;">
+        Cho phép trình duyệt đọc GPS thiết bị để xác định chính xác vị trí, bán kính sai số (mét) và tự động nhận diện tên địa danh.
+      </p>
+
+      <button class="submit-btn" id="btnRequestGps">📍 Cho phép truy cập vị trí thiết bị</button>
+      <button class="outline-btn" id="btnUseManual">⛰️ Dùng thử tại Đỉnh núi Yên Tử (chọn tay)</button>
+    </div>
+  </div>
+
+  <!-- Modal Thêm Ảnh -->
+  <div class="sheet-backdrop" id="addModal">
+    <div class="sheet">
+      <div class="sheet-header">
+        <div class="sheet-title">Ghim ảnh vào tọa độ</div>
+        <button class="close-btn" data-close="addModal">✕</button>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Tọa độ & độ chính xác</label>
+        <input type="text" class="form-input" id="inputCoords" readonly />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Tên địa điểm</label>
+        <input type="text" class="form-input" id="inputPlace" placeholder="VD: Đỉnh núi Yên Tử..." />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Chụp hoặc chọn ảnh</label>
+        <div class="upload-box" id="uploadTrigger">
+          <div id="uploadHint">📷 Chạm để chọn ảnh từ thư viện hoặc chụp mới</div>
+          <input type="file" id="inputFile" accept="image/*" style="display:none" />
+          <img id="previewImg" class="preview-img" alt="Xem trước" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Ghi chú kỷ niệm</label>
+        <textarea class="form-textarea" id="inputNote" rows="2" placeholder="Viết vài dòng kỷ niệm..."></textarea>
+      </div>
+
+      <button class="submit-btn" id="btnSavePin">💾 Lưu ghim lên bản đồ</button>
+    </div>
+  </div>
+
+  <!-- Modal Thư Viện -->
+  <div class="sheet-backdrop" id="galleryModal">
+    <div class="sheet">
+      <div class="sheet-header">
+        <div class="sheet-title">Ảnh đã ghim của bạn</div>
+        <button class="close-btn" data-close="galleryModal">✕</button>
+      </div>
+      <div class="gallery-list" id="galleryList"></div>
+    </div>
+  </div>
+
+  <!-- Lightbox xem ảnh lớn -->
+  <div class="lightbox" id="lightbox">
+    <img id="lightboxImg" src="" alt="Ảnh phóng to" />
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // =========================
+    // 1. INDEXEDDB LƯU TRỮ ẢNH
+    // =========================
+    const DB_NAME = 'GeoPhotoGPS_DB';
+    const STORE_NAME = 'pins';
+    let db = null;
+
+    function initDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const database = e.target.result;
+          if (!database.objectStoreNames.contains(STORE_NAME)) {
+            database.createObjectStore(STORE_NAME, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = (e) => { db = e.target.result; resolve(db); };
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    function savePinToDB(pin) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(pin);
+        tx.oncomplete = () => resolve();
+        tx.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    function getAllPinsFromDB() {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).getAll();
+        req.onsuccess = () => resolve(req.result.sort((a, b) => b.createdAt - a.createdAt));
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    function deletePinFromDB(id) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    // =========================
+    // 2. BẢN ĐỒ ĐƯỜNG PHỐ & VỆ TINH
+    // =========================
+    const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    });
+
+    const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: '&copy; Esri'
+    });
+
+    const map = L.map('map', { zoomControl: false, layers: [streetLayer] }).setView([21.1606, 106.7167], 13);
+    let isSatellite = false;
+
+    let selectedLat = null;
+    let selectedLng = null;
+    let selectedAccuracy = null;
+    let selectedAltitude = null;
+    let selectedPlaceName = '';
+    let userLocationMarker = null;
+    let accuracyCircle = null;
+    let watchId = null;
+    let savedMarkers = new Map();
+    let compressedDataUrl = null;
+
+    // =========================
+    // 3. TIỆN ÍCH
+    // =========================
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function compressImage(file, maxWidth = 1080, quality = 0.82) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxWidth / img.width);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.onerror = reject;
+          img.src = ev.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function updateGpsBadge(state) {
+      const badge = document.getElementById('gpsBadge');
+      badge.className = 'badge';
+      if (state === 'granted') {
+        badge.classList.add('badge-ok');
+        badge.textContent = 'Đã cấp quyền';
+      } else if (state === 'denied') {
+        badge.classList.add('badge-err');
+        badge.textContent = 'Đã bị chặn';
+      } else {
+        badge.classList.add('badge-wait');
+        badge.textContent = 'Đang chờ cấp quyền';
+      }
+    }
+
+    async function checkPermissionStatus() {
+      try {
+        if (!navigator.permissions) return;
+        const result = await navigator.permissions.query({ name: 'geolocation' });
+        updateGpsBadge(result.state);
+        result.onchange = () => updateGpsBadge(result.state);
+      } catch {}
+    }
+
+    // =========================
+    // 4. ĐỊNH VỊ GPS & GEOCODING
+    // =========================
+    async function reverseGeocode(lat, lng) {
+      try {
+        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=vi`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        const addr = data.address || {};
+        const main = data.name || addr.peak || addr.tourism || addr.amenity || addr.village || addr.suburb || addr.road;
+        const area = addr.city || addr.town || addr.county || addr.state;
+        if (main && area && main !== area) return `${main}, ${area}`;
+        return main || data.display_name || `Vị trí (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+      } catch {
+        return `Tọa độ (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+      }
+    }
+
+    async function setSelectedLocation(lat, lng, options = {}) {
+      const { moveMap = true, accuracy = null, altitude = null, customName = null } = options;
+      selectedLat = lat;
+      selectedLng = lng;
+      selectedAccuracy = accuracy;
+      selectedAltitude = altitude;
+
+      let metaText = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+      if (accuracy !== null) metaText += ` (±${Math.round(accuracy)}m)`;
+      if (altitude !== null && !isNaN(altitude)) metaText += ` • Cao ${Math.round(altitude)}m`;
+      document.getElementById('currentCoords').textContent = metaText;
+
+      if (userLocationMarker) {
+        userLocationMarker.setLatLng([lat, lng]);
+      } else {
+        userLocationMarker = L.circleMarker([lat, lng], {
+          radius: 9, fillColor: '#2563eb', color: '#ffffff', weight: 3, fillOpacity: 1
+        }).addTo(map);
+      }
+
+      if (accuracyCircle) {
+        map.removeLayer(accuracyCircle);
+        accuracyCircle = null;
+      }
+      if (accuracy !== null && accuracy > 0) {
+        accuracyCircle = L.circle([lat, lng], {
+          radius: accuracy, color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.14, weight: 1.5
+        }).addTo(map);
+      }
+
+      if (moveMap) {
+        map.flyTo([lat, lng], Math.max(map.getZoom(), 16), { duration: 0.8 });
+      }
+
+      if (customName) {
+        selectedPlaceName = customName;
+        document.getElementById('currentPlace').textContent = customName;
+      } else {
+        document.getElementById('currentPlace').textContent = 'Đang nhận diện địa điểm...';
+        selectedPlaceName = await reverseGeocode(lat, lng);
+        document.getElementById('currentPlace').textContent = selectedPlaceName;
+      }
+    }
+
+    function showGpsError(err) {
+      const box = document.getElementById('gpsErrorBox');
+      let msg = '';
+      if (err.code === 1) {
+        updateGpsBadge('denied');
+        msg = '<strong>Không thể truy cập vị trí (PERMISSION_DENIED):</strong> Hãy mở cài đặt quyền của trình duyệt (biểu tượng ổ khóa cạnh thanh địa chỉ) → chuyển <b>Vị trí (Location)</b> sang <b>Cho phép</b> và đảm bảo GPS thiết bị đang bật.';
+      } else if (err.code === 2) {
+        msg = '<strong>Không bắt được tín hiệu GPS (POSITION_UNAVAILABLE):</strong> Hãy kiểm tra kết nối mạng hoặc bước ra nơi thoáng hơn.';
+      } else {
+        msg = '<strong>Hết thời gian chờ GPS (TIMEOUT):</strong> Vui lòng bấm thử lại.';
+      }
+      box.innerHTML = msg;
+      box.classList.add('show');
+      openModal('gpsModal');
+    }
+
+    function requestSingleGPS() {
+      if (!navigator.geolocation) {
+        showToast('Trình duyệt không hỗ trợ GPS.');
+        return;
+      }
+      document.getElementById('gpsErrorBox').classList.remove('show');
+      showToast('Đang lấy tín hiệu GPS độ chính xác cao...');
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          updateGpsBadge('granted');
+          closeModal('gpsModal');
+          const { latitude, longitude, accuracy, altitude } = pos.coords;
+          setSelectedLocation(latitude, longitude, { moveMap: true, accuracy, altitude });
+          showToast(`Đã định vị xong (sai số ±${Math.round(accuracy)}m)`);
+        },
+        (err) => showGpsError(err),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    }
+
+    function toggleLiveTracking() {
+      const btn = document.getElementById('btnLiveTrack');
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        btn.classList.remove('tracking');
+        showToast('Đã tắt theo dõi GPS trực tiếp');
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        showToast('Trình duyệt không hỗ trợ GPS.');
+        return;
+      }
+
+      btn.classList.add('tracking');
+      showToast('Đang bật theo dõi GPS trực tiếp...');
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          updateGpsBadge('granted');
+          closeModal('gpsModal');
+          const { latitude, longitude, accuracy, altitude } = pos.coords;
+          setSelectedLocation(latitude, longitude, { moveMap: true, accuracy, altitude });
+        },
+        (err) => {
+          navigator.geolocation.clearWatch(watchId);
+          watchId = null;
+          btn.classList.remove('tracking');
+          showGpsError(err);
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 2000 }
+      );
+    }
+
+    map.on('click', (e) => {
+      setSelectedLocation(e.latlng.lat, e.latlng.lng, { moveMap: false });
+      showToast('Đã chọn tọa độ thủ công trên bản đồ');
+    });
+
+    // =========================
+    // 5. HIỂN THỊ GHIM & THƯ VIỆN
+    // =========================
+    function createPhotoMarker(pin) {
+      const icon = L.divIcon({
+        className: '',
+        html: `<div class="photo-pin"><img src="${pin.image}" alt="" /></div>`,
+        iconSize: [48, 48],
+        iconAnchor: [24, 24],
+        popupAnchor: [0, -24]
+      });
+
+      const accInfo = pin.accuracy ? ` (±${Math.round(pin.accuracy)}m)` : '';
+      const dateStr = new Date(pin.createdAt).toLocaleString('vi-VN');
+      const popupHtml = `
+        <div class="popup-card">
+          <img src="${pin.image}" alt="Ảnh đã lưu" onclick="window.openLightbox('${pin.id}')" />
+          <div class="popup-place">${escapeHtml(pin.placeName)}</div>
+          ${pin.note ? `<div class="popup-note">${escapeHtml(pin.note)}</div>` : ''}
+          <div class="popup-meta">📍 ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}${accInfo}<br/>🕒 ${dateStr}</div>
+          <button class="popup-del" onclick="window.handleDeletePin('${pin.id}')">Xóa ghim này</button>
+        </div>
+      `;
+
+      const marker = L.marker([pin.lat, pin.lng], { icon }).addTo(map).bindPopup(popupHtml);
+      savedMarkers.set(pin.id, { marker, pin });
+    }
+
+    async function refreshPinsUI() {
+      const pins = await getAllPinsFromDB();
+      document.getElementById('savedCount').textContent = pins.length;
+
+      savedMarkers.forEach(({ marker }) => map.removeLayer(marker));
+      savedMarkers.clear();
+      pins.forEach(createPhotoMarker);
+
+      const listEl = document.getElementById('galleryList');
+      if (pins.length === 0) {
+        listEl.innerHTML = '<p style="text-align:center;color:#64748b;padding:24px 0;">Chưa có ảnh nào được lưu. Hãy định vị và ghim tấm ảnh đầu tiên!</p>';
+        return;
+      }
+
+      listEl.innerHTML = pins.map((pin) => `
+        <div class="gallery-item" data-id="${pin.id}">
+          <img src="${pin.image}" alt="" />
+          <div class="gallery-info">
+            <div class="gallery-place">${escapeHtml(pin.placeName)}</div>
+            <div class="gallery-note">${escapeHtml(pin.note || 'Không có ghi chú')}</div>
+            <div class="gallery-date">🕒 ${new Date(pin.createdAt).toLocaleString('vi-VN')}</div>
+          </div>
+        </div>
+      `).join('');
+
+      listEl.querySelectorAll('.gallery-item').forEach((item) => {
+        item.addEventListener('click', () => {
+          const entry = savedMarkers.get(item.dataset.id);
+          if (!entry) return;
+          closeModal('galleryModal');
+          map.flyTo([entry.pin.lat, entry.pin.lng], 16, { duration: 0.8 });
+          setTimeout(() => entry.marker.openPopup(), 850);
+        });
+      });
+    }
+
+    window.openLightbox = (id) => {
+      const entry = savedMarkers.get(id);
+      if (!entry) return;
+      document.getElementById('lightboxImg').src = entry.pin.image;
+      document.getElementById('lightbox').classList.add('open');
+    };
+
+    window.handleDeletePin = async (id) => {
+      if (!confirm('Xóa ảnh này khỏi bản đồ?')) return;
+      await deletePinFromDB(id);
+      await refreshPinsUI();
+      showToast('Đã xóa ghim ảnh');
+    };
+
+    // =========================
+    // 6. TÌM KIẾM ĐỊA ĐIỂM
+    // =========================
+    async function searchPlaces() {
+      const q = document.getElementById('searchInput').value.trim();
+      const box = document.getElementById('searchResults');
+      if (!q) return;
+      box.innerHTML = '<div style="padding:8px;font-size:13px;color:#64748b;">Đang tìm kiếm...</div>';
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=vi&q=${encodeURIComponent(q)}`);
+        const items = await res.json();
+        if (!items.length) {
+          box.innerHTML = '<div style="padding:8px;font-size:13px;color:#64748b;">Không tìm thấy địa điểm phù hợp.</div>';
+          return;
+        }
+        box.innerHTML = items.map((it) => `
+          <div class="search-item" data-lat="${it.lat}" data-lng="${it.lon}" data-name="${escapeHtml(it.display_name)}">
+            📍 ${escapeHtml(it.display_name)}
+          </div>
+        `).join('');
+        box.querySelectorAll('.search-item').forEach((el) => {
+          el.addEventListener('click', () => {
+            setSelectedLocation(parseFloat(el.dataset.lat), parseFloat(el.dataset.lng), {
+              moveMap: true,
+              customName: el.dataset.name.split(',').slice(0, 2).join(', ')
+            });
+            document.getElementById('searchPanel').classList.remove('open');
+          });
+        });
+      } catch {
+        box.innerHTML = '<div style="padding:8px;font-size:13px;color:#dc2626;">Lỗi kết nối tìm kiếm.</div>';
+      }
+    }
+
+    // =========================
+    // 7. SỰ KIỆN GIAO DIỆN
+    // =========================
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    document.querySelectorAll('[data-close]').forEach((btn) => {
+      btn.addEventListener('click', () => closeModal(btn.dataset.close));
+    });
+    document.querySelectorAll('.sheet-backdrop').forEach((bg) => {
+      bg.addEventListener('click', (e) => { if (e.target === bg) bg.classList.remove('open'); });
+    });
+
+    document.getElementById('lightbox').addEventListener('click', () => {
+      document.getElementById('lightbox').classList.remove('open');
+    });
+
+    document.getElementById('btnOpenGpsModal').addEventListener('click', () => openModal('gpsModal'));
+    document.getElementById('btnLocate').addEventListener('click', requestSingleGPS);
+    document.getElementById('btnRequestGps').addEventListener('click', requestSingleGPS);
+    document.getElementById('btnLiveTrack').addEventListener('click', toggleLiveTracking);
+
+    document.getElementById('btnUseManual').addEventListener('click', () => {
+      closeModal('gpsModal');
+      setSelectedLocation(21.1606, 106.7167, { moveMap: true, customName: 'Đỉnh núi Yên Tử (Chùa Đồng)' });
+      showToast('Đã chuyển tới Đỉnh núi Yên Tử');
+    });
+
+    document.getElementById('btnToggleLayer').addEventListener('click', (e) => {
+      if (isSatellite) {
+        map.removeLayer(satelliteLayer);
+        streetLayer.addTo(map);
+        e.currentTarget.classList.remove('active');
+        showToast('Bản đồ Đường phố');
+      } else {
+        map.removeLayer(streetLayer);
+        satelliteLayer.addTo(map);
+        e.currentTarget.classList.add('active');
+        showToast('Bản đồ Vệ tinh');
+      }
+      isSatellite = !isSatellite;
+    });
+
+    document.getElementById('btnToggleSearch').addEventListener('click', () => {
+      document.getElementById('searchPanel').classList.toggle('open');
+    });
+    document.getElementById('btnDoSearch').addEventListener('click', searchPlaces);
+    document.getElementById('searchInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') searchPlaces();
+    });
+    document.querySelectorAll('.chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        setSelectedLocation(parseFloat(chip.dataset.lat), parseFloat(chip.dataset.lng), {
+          moveMap: true,
+          customName: chip.dataset.name
+        });
+        document.getElementById('searchPanel').classList.remove('open');
+      });
+    });
+
+    document.getElementById('btnOpenGallery').addEventListener('click', () => openModal('galleryModal'));
+
+    document.getElementById('btnOpenAdd').addEventListener('click', () => {
+      if (selectedLat === null || selectedLng === null) {
+        openModal('gpsModal');
+        return;
+      }
+      const acc = selectedAccuracy ? ` (±${Math.round(selectedAccuracy)}m)` : ' (Chọn thủ công)';
+      document.getElementById('inputCoords').value = `${selectedLat.toFixed(6)}, ${selectedLng.toFixed(6)}${acc}`;
+      document.getElementById('inputPlace').value = selectedPlaceName;
+      document.getElementById('inputNote').value = '';
+      document.getElementById('inputFile').value = '';
+      document.getElementById('previewImg').style.display = 'none';
+      document.getElementById('uploadHint').style.display = 'block';
+      compressedDataUrl = null;
+      openModal('addModal');
+    });
+
+    document.getElementById('uploadTrigger').addEventListener('click', () => {
+      document.getElementById('inputFile').click();
+    });
+
+    document.getElementById('inputFile').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        showToast('Đang nén ảnh...');
+        compressedDataUrl = await compressImage(file);
+        const preview = document.getElementById('previewImg');
+        preview.src = compressedDataUrl;
+        preview.style.display = 'block';
+        document.getElementById('uploadHint').style.display = 'none';
+      } catch {
+        showToast('Không thể đọc ảnh này.');
+      }
+    });
+
+    document.getElementById('btnSavePin').addEventListener('click', async () => {
+      if (!compressedDataUrl) {
+        showToast('Vui lòng chọn hoặc chụp một bức ảnh.');
+        return;
+      }
+      const pin = {
+        id: 'pin_' + Date.now(),
+        lat: selectedLat,
+        lng: selectedLng,
+        accuracy: selectedAccuracy,
+        placeName: document.getElementById('inputPlace').value.trim() || `Vị trí (${selectedLat.toFixed(4)}, ${selectedLng.toFixed(4)})`,
+        note: document.getElementById('inputNote').value.trim(),
+        image: compressedDataUrl,
+        createdAt: Date.now()
+      };
+      await savePinToDB(pin);
+      await refreshPinsUI();
+      closeModal('addModal');
+      showToast('Đã lưu ghim ảnh thành công!');
+      const entry = savedMarkers.get(pin.id);
+      if (entry) entry.marker.openPopup();
+    });
+
+    // Khởi chạy
+    (async () => {
+      await initDB();
+      await refreshPinsUI();
+      await checkPermissionStatus();
+    })();
+  </script>
+</body>
+</html>
